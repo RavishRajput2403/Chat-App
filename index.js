@@ -11,10 +11,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-mongoose.connect(process.env.MONGO_URL, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-})
+mongoose.connect(process.env.MONGO_URL)
       .then(() => console.log("✅ MongoDB connected"))
       .catch(err => console.log("❌ DB Error:", err));
 
@@ -56,8 +53,12 @@ io.on("connection", (socket) => {
 
             socket.join(socket.room);
 
-            const history = await Message.find({ room: socket.room }).sort({ _id: -1 }).limit(20);
-            socket.emit("chat-history", history.reverse());
+            try {
+                  const history = await Message.find({ room: socket.room }).sort({ _id: -1 }).limit(20);
+                  socket.emit("chat-history", history.reverse());
+            } catch (err) {
+                  console.log("Error fetching messages:", err);
+            }
 
             socket.to(socket.room).emit("message", {
                   user: "System",
@@ -78,21 +79,30 @@ io.on("connection", (socket) => {
                   time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
                   type: socket.roomType
             };
-            const newMessage = new Message(msg);
-            await newMessage.save();
-            io.to(socket.room).emit("message", msg);
+            try {
+                  const newMessage = new Message(msg);
+                  await newMessage.save();
+                  io.to(socket.room).emit("message", msg);
+            } catch (err) {
+                  console.log("Error saving message:", err);
+            }
       });
 
       socket.on("typing", () => {
             socket.to(socket.room).emit("typing", socket.username);
       });
+
       socket.on("stop-typing", () => {
             socket.to(socket.room).emit("stop-typing");
       });
 
       socket.on("delete-history", async () => {
-            await Message.deleteMany({ room: socket.room });
-            io.to(socket.room).emit("history-deleted");
+            try {
+                  await Message.deleteMany({ room: socket.room });
+                  io.to(socket.room).emit("history-deleted");
+            } catch (err) {
+                  console.log("Error deleting history:", err);
+            }
       });
 
       socket.on("disconnect", () => {
@@ -108,4 +118,5 @@ io.on("connection", (socket) => {
             }
       });
 });
-server.listen(PORT, () => console.log(`Server running on PORT:${PORT}`));
+
+server.listen(PORT, () => console.log(`Server running on PORT: ${PORT}`));
