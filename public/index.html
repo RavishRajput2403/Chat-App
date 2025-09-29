@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Chat Room</title>
+      <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+      <div id="loginBox">
+            <h2>💬 Join Chat Room</h2>
+            <input type="text" id="username" placeholder="Enter username">
+
+            <select id="roomType">
+                  <option value="group">Group Chat</option>
+                  <option value="personal">Personal Chat</option>
+            </select>
+
+            <button id="joinBtn">Join</button>
+      </div>
+
+      <div id="chatBox" style="display:none; flex-direction: column;">
+            <div id="messages"></div>
+            <div id="typing" class="typing"></div>
+
+            <div class="inputBox">
+                  <input type="text" id="message" placeholder="Type a message...">
+                  <button id="sendBtn">➤</button>
+                  <button id="deleteBtn" title="Delete Chat History">Delete Chat</button>
+            </div>
+      </div>
+
+      <script src="/socket.io/socket.io.js"></script>
+      <script>
+            const socket = io();
+
+            const loginBox = document.getElementById("loginBox");
+            const chatBox = document.getElementById("chatBox");
+            const joinBtn = document.getElementById("joinBtn");
+            const deleteBtn = document.getElementById("deleteBtn");
+            const usernameInput = document.getElementById("username");
+            const roomTypeSelect = document.getElementById("roomType");
+            const sendBtn = document.getElementById("sendBtn");
+            const messageInput = document.getElementById("message");
+            const allMessages = document.getElementById("messages");
+            const typingDiv = document.getElementById("typing");
+
+            let username = "";
+            let roomType = "";
+            let roomName = "";
+            let typingTimeout;
+
+            joinBtn.addEventListener("click", () => {
+                  username = usernameInput.value.trim();
+                  roomType = roomTypeSelect.value;
+
+                  if (!username) {
+                        alert("Enter a username");
+                        return;
+                  }
+
+                  roomName = roomType === "personal" ? "personal_" + username : "Chat Room";
+
+                  socket.emit("join-room", { username, roomType, roomName });
+
+                  loginBox.style.display = "none";
+                  chatBox.style.display = "flex";
+            });
+
+            socket.on("room-full", (data) => {
+                  alert(data.message);
+                  loginBox.style.display = "flex";
+                  chatBox.style.display = "none";
+            });
+
+            socket.on("chat-history", (messages) => {
+                  allMessages.innerHTML = "";
+                  messages.forEach(addMessage);
+            });
+
+            socket.on("message", addMessage);
+
+            deleteBtn.addEventListener("click", () => {
+                  if (confirm("Are you sure you want to delete all chat history?")) {
+                        socket.emit("delete-history");
+                  }
+            });
+
+            socket.on("history-deleted", () => {
+                  allMessages.innerHTML = "";
+                  alert("Chat history deleted!");
+            });
+
+            sendBtn.addEventListener("click", () => {
+                  const text = messageInput.value.trim();
+                  if (text) {
+                        socket.emit("user-message", { text });
+                        messageInput.value = "";
+                        socket.emit("stop-typing");
+                  }
+            });
+
+            messageInput.addEventListener("input", () => {
+                  socket.emit("typing");
+                  clearTimeout(typingTimeout);
+                  typingTimeout = setTimeout(() => socket.emit("stop-typing"), 1000);
+            });
+
+            socket.on("typing", (user) => {
+                  typingDiv.innerText = `${user} is typing...`;
+            });
+
+            socket.on("stop-typing", () => typingDiv.innerText = "");
+
+            function addMessage(data) {
+                  const div = document.createElement("div");
+                  div.classList.add("message");
+
+                  if (data.user === "System") {
+                        div.classList.add("system");
+                        div.innerText = data.text;
+                  } else {
+                        div.classList.add(data.user === username ? "self" : "other");
+                        div.innerHTML = `
+      <div class="msg-header">
+            <strong class="msg-user">${data.user}</strong>
+            <span class="time">${data.time || ""}</span>
+      </div>
+      <div class="msg-text">${data.text}</div>
+      `;
+                  }
+
+                  allMessages.appendChild(div);
+                  allMessages.scrollTop = allMessages.scrollHeight;
+            }
+      </script>
+</body>
+
+</html>
